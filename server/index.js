@@ -50,7 +50,7 @@ async function main() {
   console.log(`[Redis] connecting via ${describeRedisTarget(cfg)}`);
 
   const server = http.createServer(app);
-  chatState = await attachChatWebSocket(server);
+  chatState = await attachChatWebSocket(server, { instanceId: INSTANCE });
   redisReady = true;
 
   server.listen(PORT, "0.0.0.0", () => {

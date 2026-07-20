@@ -53,6 +53,41 @@ h1 {
   font-size: 0.9rem;
 }
 
+.instance {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.instance code {
+  font-size: 0.8rem;
+  color: var(--accent);
+  word-break: break-all;
+}
+
+.status-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.reconnect {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 12px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.reconnect:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .badge {
   display: inline-flex;
   align-items: center;

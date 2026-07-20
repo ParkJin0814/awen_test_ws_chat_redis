@@ -1,4 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+const PING_INTERVAL_MS = 25_000;
+const RECONNECT_BASE_MS = 1_000;
+const RECONNECT_MAX_MS = 30_000;
 
 function wsUrl() {
   const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -8,6 +12,7 @@ function wsUrl() {
 export default function App() {
   const [status, setStatus] = useState("connecting");
   const [online, setOnline] = useState(0);
+  const [instance, setInstance] = useState("");
   const [nickname, setNickname] = useState("");
   const [draftNick, setDraftNick] = useState("");
   const [input, setInput] = useState("");
@@ -15,6 +20,11 @@ export default function App() {
   const wsRef = useRef(null);
   const bottomRef = useRef(null);
   const myIdRef = useRef(null);
+  const pingTimerRef = useRef(null);
+  const reconnectTimerRef = useRef(null);
+  const reconnectDelayRef = useRef(RECONNECT_BASE_MS);
+  const shouldReconnectRef = useRef(true);
+  const preferredNickRef = useRef("");
 
   const statusLabel = useMemo(() => {
     if (status === "open") return "연결됨";
@@ -22,16 +32,31 @@ export default function App() {
     return "끊김";
   }, [status]);
 
-  useEffect(() => {
-    const ws = new WebSocket(wsUrl());
-    wsRef.current = ws;
-    setStatus("connecting");
+  const clearTimers = useCallback(() => {
+    if (pingTimerRef.current) {
+      clearInterval(pingTimerRef.current);
+      pingTimerRef.current = null;
+    }
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+  }, []);
 
-    ws.onopen = () => setStatus("open");
-    ws.onclose = () => setStatus("closed");
-    ws.onerror = () => setStatus("closed");
+  const appendSystem = useCallback((text, ts = new Date().toISOString()) => {
+    setMessages((prev) => [
+      ...prev,
+      {
+        key: `${ts}-sys-${Math.random()}`,
+        kind: "system",
+        text,
+        ts,
+      },
+    ]);
+  }, []);
 
-    ws.onmessage = (ev) => {
+  const handleMessage = useCallback(
+    (ev) => {
       let data;
       try {
         data = JSON.parse(ev.data);
@@ -44,34 +69,37 @@ export default function App() {
         setNickname(data.nickname);
         setDraftNick(data.nickname);
         setOnline(data.online);
-        setMessages((prev) => [
-          ...prev,
-          {
-            key: `${data.ts}-welcome`,
-            kind: "system",
-            text: `채팅방에 입장했습니다. (id: ${data.id})`,
-            ts: data.ts,
-          },
-        ]);
+        setInstance(data.instance || "");
+        appendSystem(
+          `채팅방에 입장했습니다. (id: ${data.id}, WAS: ${data.instance || "?"})`,
+          data.ts
+        );
+
+        const preferred = preferredNickRef.current.trim();
+        if (
+          preferred &&
+          preferred !== data.nickname &&
+          wsRef.current?.readyState === 1
+        ) {
+          wsRef.current.send(
+            JSON.stringify({ type: "nickname", nickname: preferred })
+          );
+        }
         return;
       }
 
+      if (data.type === "pong") return;
+
       if (data.type === "system") {
         if (typeof data.online === "number") setOnline(data.online);
-        setMessages((prev) => [
-          ...prev,
-          {
-            key: `${data.ts}-sys-${Math.random()}`,
-            kind: "system",
-            text: data.message,
-            ts: data.ts,
-          },
-        ]);
+        appendSystem(data.message, data.ts);
         return;
       }
 
       if (data.type === "nickname_ok") {
         setNickname(data.nickname);
+        setDraftNick(data.nickname);
+        preferredNickRef.current = data.nickname;
         return;
       }
 
@@ -88,10 +116,83 @@ export default function App() {
           },
         ]);
       }
+    },
+    [appendSystem]
+  );
+
+  const scheduleReconnect = useCallback(() => {
+    if (!shouldReconnectRef.current) return;
+
+    const delay = reconnectDelayRef.current;
+    reconnectTimerRef.current = setTimeout(() => {
+      connectRef.current?.();
+      reconnectDelayRef.current = Math.min(
+        reconnectDelayRef.current * 2,
+        RECONNECT_MAX_MS
+      );
+    }, delay);
+  }, []);
+
+  const connectRef = useRef(null);
+
+  const connect = useCallback(() => {
+    clearTimers();
+
+    const prev = wsRef.current;
+    if (prev) {
+      prev.onopen = null;
+      prev.onclose = null;
+      prev.onerror = null;
+      prev.onmessage = null;
+      if (prev.readyState === 0 || prev.readyState === 1) prev.close();
+    }
+
+    setStatus("connecting");
+    const ws = new WebSocket(wsUrl());
+    wsRef.current = ws;
+
+    ws.onopen = () => {
+      reconnectDelayRef.current = RECONNECT_BASE_MS;
+      setStatus("open");
+      pingTimerRef.current = setInterval(() => {
+        if (ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: "ping" }));
+        }
+      }, PING_INTERVAL_MS);
     };
 
-    return () => ws.close();
-  }, []);
+    ws.onclose = () => {
+      clearTimers();
+      setStatus("closed");
+      scheduleReconnect();
+    };
+
+    ws.onerror = () => {
+      setStatus("closed");
+    };
+
+    ws.onmessage = handleMessage;
+  }, [clearTimers, handleMessage, scheduleReconnect]);
+
+  connectRef.current = connect;
+
+  useEffect(() => {
+    shouldReconnectRef.current = true;
+    connect();
+
+    return () => {
+      shouldReconnectRef.current = false;
+      clearTimers();
+      const ws = wsRef.current;
+      if (ws) {
+        ws.onopen = null;
+        ws.onclose = null;
+        ws.onerror = null;
+        ws.onmessage = null;
+        if (ws.readyState === 0 || ws.readyState === 1) ws.close();
+      }
+    };
+  }, [clearTimers, connect]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -109,7 +210,13 @@ export default function App() {
     e.preventDefault();
     const next = draftNick.trim();
     if (!next || wsRef.current?.readyState !== 1) return;
+    preferredNickRef.current = next;
     wsRef.current.send(JSON.stringify({ type: "nickname", nickname: next }));
+  }
+
+  function reconnectNow() {
+    reconnectDelayRef.current = RECONNECT_BASE_MS;
+    connect();
   }
 
   return (
@@ -118,11 +225,21 @@ export default function App() {
         <div>
           <h1>AWEN WS Chat (Redis)</h1>
           <p className="sub">멀티 레플리카 · Redis Pub/Sub · `/ws/chat`</p>
+          {instance ? (
+            <p className="instance">연결된 WAS: <code>{instance}</code></p>
+          ) : null}
         </div>
-        <div className={`badge ${status}`}>
-          <span className="dot" />
-          {statusLabel}
-          {status === "open" ? ` · ${online}명` : ""}
+        <div className="status-wrap">
+          <div className={`badge ${status}`}>
+            <span className="dot" />
+            {statusLabel}
+            {status === "open" ? ` · ${online}명` : ""}
+          </div>
+          {status === "closed" ? (
+            <button type="button" className="reconnect" onClick={reconnectNow}>
+              다시 연결
+            </button>
+          ) : null}
         </div>
       </header>
 

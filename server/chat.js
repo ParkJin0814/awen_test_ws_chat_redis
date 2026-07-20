@@ -21,7 +21,7 @@ function deliverLocal(payload, exceptId = null) {
   }
 }
 
-async function attachChatWebSocket(server) {
+async function attachChatWebSocket(server, { instanceId = "unknown" } = {}) {
   const pub = createRedis("pub");
   const sub = createRedis("sub");
 
@@ -94,6 +94,7 @@ async function attachChatWebSocket(server) {
       id,
       nickname: `guest-${id}`,
       online,
+      instance: instanceId,
       ts: new Date().toISOString(),
     });
 
@@ -119,6 +120,11 @@ async function attachChatWebSocket(server) {
 
       const client = localClients.get(id);
       if (!client) return;
+
+      if (msg.type === "ping") {
+        send(ws, { type: "pong", ts: new Date().toISOString() });
+        return;
+      }
 
       if (msg.type === "nickname" && typeof msg.nickname === "string") {
         const next = msg.nickname.trim().slice(0, 20);
