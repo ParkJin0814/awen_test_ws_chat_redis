@@ -27,14 +27,18 @@
 
 ## 환경변수
 
+AWEN 배포 시 Redis도 아래 키로 주입된다. 코드에서는 `process.env.DB_HOST` 등으로 참조한다.
+
 | 변수 | 설명 | 기본 |
 |------|------|------|
-| `APP_PORT` / `PORT` | HTTP·WS 리슨 포트 | `3000` |
-| `REDIS_URL` | Redis URL (우선) | — |
-| `REDIS_HOST` | Redis 호스트 | `127.0.0.1` |
-| `REDIS_PORT` | Redis 포트 | `6379` |
-| `REDIS_PASSWORD` | Redis 비밀번호 | — |
+| `APP_PORT` | HTTP·WS 리슨 포트 | `3000` (`PORT` 폴백) |
+| `DB_HOST` | Redis 호스트 | `127.0.0.1` |
+| `DB_PORT` | Redis 포트 | `6379` |
+| `DB_NAME` | Redis DB index | `0` |
+| `DB_USER` | Redis 사용자 (있으면) | — |
+| `DB_PASSWORD` | Redis 비밀번호 | — |
 
+로컬만 `REDIS_URL` / `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` / `REDIS_DB` 도 인식한다.  
 `.env.example` 참고.
 
 ## 로컬 실행
@@ -80,7 +84,7 @@ $env:APP_PORT=3001; npm start
 | Node 버전 | `20` 또는 `22` |
 | 시작 명령 | `npm start` |
 | 분석 경로 (필요 시) | web=`client`, was=`.` |
-| Redis | 호스팅/에이전트에서 `REDIS_URL` 또는 `REDIS_HOST` 등 주입 |
+| Redis | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` 주입 |
 
 프론트 수정 후:
 
