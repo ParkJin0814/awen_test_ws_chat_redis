@@ -1,13 +1,15 @@
 const http = require("http");
 const os = require("os");
 const path = require("path");
+const { randomUUID } = require("crypto");
 const express = require("express");
 const { attachChatWebSocket } = require("./chat");
 const { resolveRedisConfig, describeRedisTarget } = require("./redis");
 
 const app = express();
 const PORT = Number(process.env.APP_PORT || process.env.PORT || 3000);
-const INSTANCE = process.env.HOSTNAME || os.hostname();
+// 레플리카끼리 hostname 이 같아도 프로세스마다 구분되도록 boot UUID 를 붙인다.
+const INSTANCE = `${process.env.HOSTNAME || os.hostname()}-${randomUUID().slice(0, 8)}`;
 
 let redisReady = false;
 let chatState = null;

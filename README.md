@@ -103,7 +103,7 @@ git push
 
 배포 후 확인:
 
-1. `/health` → `redis: "ok"`, `instance` 확인 (레플리카마다 hostname 다를 수 있음)
+1. `/health` → `redis: "ok"`, `instance` 확인 (프로세스 기동마다 `hostname-<8자uuid>` 고유)
 2. 브라우저 탭 2개로 메시지 왕복 (레플리카 2여도 동일 방)
 3. `wscat -c wss://<배포도메인>/ws/chat`
 
@@ -121,7 +121,7 @@ curl -s https://<URL>/health | jq
 |------|--------|------|
 | `ok` | `true` | Redis 연결 정상 |
 | `redis` | `"ok"` | PING 성공 |
-| `instance` | hostname 문자열 | 이 HTTP 요청이 도달한 WAS |
+| `instance` | `hostname-<uuid>` | 이 요청이 도달한 WAS 프로세스 (기동마다 고유) |
 | `online` | 숫자 | Redis SET 기준 전체 접속자 |
 | `localClients` | 숫자 | 이 WAS에 직접 붙은 WS 수 |
 
@@ -136,9 +136,9 @@ curl -s https://<URL>/health | jq
 ### TC-2: 서로 다른 WAS에 붙었는지 확인 (핵심)
 
 1. **일반 창**에서 `https://<URL>` 접속
-2. 헤더 **「연결된 WAS: …」** 와 입장 메시지의 `WAS:` 값을 메모 (예: `hosting-abc`)
+2. 헤더 **「연결된 WAS: …」** 와 입장 메시지의 `WAS:` 값을 메모 (예: `hosting-xxx-a1b2c3d4`)
 3. **시크릿 창**(또는 다른 브라우저)에서 같은 URL 접속
-4. 두 번째 탭의 `WAS:` 값이 **첫 번째와 다르면** 서로 다른 레플리카에 붙은 것
+4. 두 번째 탭의 `WAS:` 끝 uuid 가 **첫 번째와 다르면** 서로 다른 레플리카(프로세스)에 붙은 것
 
 > 스티키 세션 때문에 같은 브라우저 탭만 여러 개 열면 같은 WAS에 붙을 수 있습니다. 시크릿/다른 브라우저를 쓰세요.
 
