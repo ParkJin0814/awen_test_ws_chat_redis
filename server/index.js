@@ -3,6 +3,7 @@ const os = require("os");
 const path = require("path");
 const express = require("express");
 const { attachChatWebSocket } = require("./chat");
+const { resolveRedisConfig, describeRedisTarget } = require("./redis");
 
 const app = express();
 const PORT = Number(process.env.APP_PORT || process.env.PORT || 3000);
@@ -29,6 +30,7 @@ app.get("/health", async (_req, res) => {
     service: "awen-test-ws-chat-redis",
     instance: INSTANCE,
     redis,
+    redisTarget: describeRedisTarget(resolveRedisConfig()),
     online,
     localClients: chatState?.localClients?.size ?? 0,
   });
@@ -44,6 +46,9 @@ app.get("*", (req, res, next) => {
 });
 
 async function main() {
+  const cfg = resolveRedisConfig();
+  console.log(`[Redis] connecting via ${describeRedisTarget(cfg)}`);
+
   const server = http.createServer(app);
   chatState = await attachChatWebSocket(server);
   redisReady = true;
@@ -57,6 +62,12 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error("[boot] failed:", err);
+  const cfg = resolveRedisConfig();
+  console.error("[boot] failed:", err.message || err);
+  console.error(
+    `[boot] Redis target was ${describeRedisTarget(cfg)}. ` +
+      "AWEN이 REDIS_HOST=redis 같은 placeholder만 넣고 실제 Redis 호스팅을 안 만들면 ENOTFOUND redis 가 납니다. " +
+      "외부 Redis의 REDIS_HOST/REDIS_PORT/REDIS_PASSWORD 또는 REDIS_URL 을 주입하세요."
+  );
   process.exit(1);
 });

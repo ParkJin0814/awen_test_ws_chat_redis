@@ -8,7 +8,8 @@
     "dev": "concurrently -k \"npm:dev:server\" \"npm:dev:client\"",
     "dev:server": "node --watch server/index.js",
     "dev:client": "npm run dev --prefix client",
-    "build": "npm run build --prefix client",
+    "build": "node -e \"console.log('[build] skip: client/dist is prebuilt')\"",
+    "build:client": "npm run build --prefix client",
     "start": "node server/index.js"
   },
   "engines": {

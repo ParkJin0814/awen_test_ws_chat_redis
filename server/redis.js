@@ -5,40 +5,77 @@ function redisOptions() {
     maxRetriesPerRequest: null,
     enableReadyCheck: true,
     lazyConnect: true,
+    connectTimeout: 10000,
+    retryStrategy(times) {
+      if (times > 3) return null;
+      return Math.min(times * 200, 1000);
+    },
   };
 }
 
 /**
- * AWEN 배포 시 Redis 연결도 DB_* 환경변수를 주입한다.
- * 로컬은 REDIS_* 또는 REDIS_URL 로도 가능.
+ * Redis 연결 설정.
  *
- * process.env.DB_HOST | REDIS_HOST
- * process.env.DB_PORT | REDIS_PORT
- * process.env.DB_NAME | REDIS_DB   (Redis DB index)
- * process.env.DB_USER | REDIS_USER
- * process.env.DB_PASSWORD | REDIS_PASSWORD
+ * 우선순위:
+ * 1) REDIS_URL
+ * 2) REDIS_HOST (+ REDIS_PORT/USER/PASSWORD/DB)
+ * 3) DB_HOST (+ DB_PORT/USER/PASSWORD/NAME)  ← AWEN 관리형 Redis가 DB_* 로 올 때
+ * 4) 127.0.0.1:6379
+ *
+ * AWEN이 분석만 하고 Redis 호스팅을 안 만들면 REDIS_HOST=redis 같은
+ * placeholder 가 들어올 수 있다. 그 경우 DNS 실패(ENOTFOUND redis)가 난다.
  */
 function resolveRedisConfig() {
   if (process.env.REDIS_URL) {
-    return { url: process.env.REDIS_URL };
+    return {
+      source: "REDIS_URL",
+      url: process.env.REDIS_URL,
+    };
   }
 
-  const host =
-    process.env.DB_HOST || process.env.REDIS_HOST || "127.0.0.1";
+  const hasRedisHost = Boolean(process.env.REDIS_HOST);
+  const host = hasRedisHost
+    ? process.env.REDIS_HOST
+    : process.env.DB_HOST || "127.0.0.1";
   const port = Number(
-    process.env.DB_PORT || process.env.REDIS_PORT || 6379
+    hasRedisHost
+      ? process.env.REDIS_PORT || 6379
+      : process.env.DB_PORT || process.env.REDIS_PORT || 6379
   );
-  const username =
-    process.env.DB_USER || process.env.REDIS_USER || undefined;
-  const password =
-    process.env.DB_PASSWORD || process.env.REDIS_PASSWORD || undefined;
-  const dbRaw = process.env.DB_NAME || process.env.REDIS_DB;
+  const username = hasRedisHost
+    ? process.env.REDIS_USER || undefined
+    : process.env.DB_USER || process.env.REDIS_USER || undefined;
+  const password = hasRedisHost
+    ? process.env.REDIS_PASSWORD || undefined
+    : process.env.DB_PASSWORD || process.env.REDIS_PASSWORD || undefined;
+  const dbRaw = hasRedisHost
+    ? process.env.REDIS_DB
+    : process.env.DB_NAME || process.env.REDIS_DB;
   const db =
     dbRaw !== undefined && dbRaw !== "" && !Number.isNaN(Number(dbRaw))
       ? Number(dbRaw)
       : 0;
 
-  return { host, port, username, password, db };
+  return {
+    source: hasRedisHost ? "REDIS_*" : process.env.DB_HOST ? "DB_*" : "default",
+    host,
+    port,
+    username,
+    password,
+    db,
+  };
+}
+
+function describeRedisTarget(cfg) {
+  if (cfg.url) {
+    try {
+      const u = new URL(cfg.url);
+      return `${cfg.source} → ${u.hostname}:${u.port || 6379}`;
+    } catch {
+      return `${cfg.source} → (REDIS_URL)`;
+    }
+  }
+  return `${cfg.source} → ${cfg.host}:${cfg.port} db=${cfg.db}`;
 }
 
 function createRedis(label) {
@@ -61,4 +98,4 @@ function createRedis(label) {
   return client;
 }
 
-module.exports = { createRedis, resolveRedisConfig };
+module.exports = { createRedis, resolveRedisConfig, describeRedisTarget };

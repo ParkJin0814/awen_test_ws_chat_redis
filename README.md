@@ -27,19 +27,25 @@
 
 ## 환경변수
 
-AWEN 배포 시 Redis도 아래 키로 주입된다. 코드에서는 `process.env.DB_HOST` 등으로 참조한다.
+Redis 연결 우선순위: `REDIS_URL` → `REDIS_*` → `DB_*` → `127.0.0.1:6379`
 
 | 변수 | 설명 | 기본 |
 |------|------|------|
 | `APP_PORT` | HTTP·WS 리슨 포트 | `3000` (`PORT` 폴백) |
-| `DB_HOST` | Redis 호스트 | `127.0.0.1` |
-| `DB_PORT` | Redis 포트 | `6379` |
-| `DB_NAME` | Redis DB index | `0` |
-| `DB_USER` | Redis 사용자 (있으면) | — |
-| `DB_PASSWORD` | Redis 비밀번호 | — |
+| `REDIS_URL` | Redis URL | — |
+| `REDIS_HOST` | Redis 호스트 | — |
+| `REDIS_PORT` | Redis 포트 | `6379` |
+| `REDIS_PASSWORD` | Redis 비밀번호 | — |
+| `REDIS_DB` | Redis DB index | `0` |
+| `DB_HOST` 등 | AWEN이 Redis를 `DB_*`로 줄 때의 폴백 | — |
 
-로컬만 `REDIS_URL` / `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` / `REDIS_DB` 도 인식한다.  
-`.env.example` 참고.
+> AWEN 분석만 하고 관리형 Redis를 안 만들면 `REDIS_HOST=redis` placeholder가 들어가
+> `ENOTFOUND redis`로 WAS가 기동 실패할 수 있다. 외부 Redis 주소를 직접 주입해야 한다.
+
+로컬 예시는 `.env.example` 참고.
+
+배포 시 `client/dist`는 레포에 포함되어 있으므로 루트 `npm run build`는 no-op이다.
+프론트를 다시 빌드할 때만 `npm run build:client`를 사용한다.
 
 ## 로컬 실행
 
