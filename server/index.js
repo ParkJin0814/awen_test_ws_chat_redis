@@ -1,0 +1,62 @@
+const http = require("http");
+const os = require("os");
+const path = require("path");
+const express = require("express");
+const { attachChatWebSocket } = require("./chat");
+
+const app = express();
+const PORT = Number(process.env.APP_PORT || process.env.PORT || 3000);
+const INSTANCE = process.env.HOSTNAME || os.hostname();
+
+let redisReady = false;
+let chatState = null;
+
+app.get("/health", async (_req, res) => {
+  let online = null;
+  let redis = "disconnected";
+  try {
+    if (chatState?.pub) {
+      const pong = await chatState.pub.ping();
+      redis = pong === "PONG" ? "ok" : "error";
+      online = await chatState.onlineCount();
+    }
+  } catch {
+    redis = "error";
+  }
+
+  res.json({
+    ok: redis === "ok",
+    service: "awen-test-ws-chat-redis",
+    instance: INSTANCE,
+    redis,
+    online,
+    localClients: chatState?.localClients?.size ?? 0,
+  });
+});
+
+const clientDist = path.join(__dirname, "..", "client", "dist");
+app.use(express.static(clientDist));
+app.get("*", (req, res, next) => {
+  if (req.path.startsWith("/ws")) return next();
+  res.sendFile(path.join(clientDist, "index.html"), (err) => {
+    if (err) next();
+  });
+});
+
+async function main() {
+  const server = http.createServer(app);
+  chatState = await attachChatWebSocket(server);
+  redisReady = true;
+
+  server.listen(PORT, "0.0.0.0", () => {
+    console.log(`[HTTP] listening on 0.0.0.0:${PORT}`);
+    console.log(`[WS]   endpoint: /ws/chat`);
+    console.log(`[INST] ${INSTANCE}`);
+    console.log(`[Redis] ready=${redisReady}`);
+  });
+}
+
+main().catch((err) => {
+  console.error("[boot] failed:", err);
+  process.exit(1);
+});
